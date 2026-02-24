@@ -1,6 +1,8 @@
 from fastapi.testclient import TestClient
 from app.main import app
 from app.db.database import get_db
+from unittest.mock import patch
+import json
 
 client = TestClient(app)
 
@@ -39,3 +41,23 @@ def test_websocket_chat():
         data = websocket.receive_text()
         
         assert data == "Doctor: Hello from the doctor!"
+        
+        
+@patch('app.api.websockets.translate_medical_text')
+def test_websocket_chat(mock_translate):
+     mock_translate.return_value = "Hola desde el doctor!"
+     
+     conv_response = client.post("/api/conversations")
+     conversation_id = conv_response.json()["id"]
+     
+     with client.websocket_connect(f"/api/ws/{conversation_id}/doctor") as websocket:
+         websocket.send_text("Hello from the doctor!")
+         data = websocket.receive_text()
+         
+         payload = json.loads(data)
+         
+         assert payload["sender_role"] == "doctor"
+         assert payload["original_text"] == "Hello from the doctor!"
+         assert payload["translated_text"] == "Hola desde el doctor!"
+         
+         mock_translate.assert_called_once()

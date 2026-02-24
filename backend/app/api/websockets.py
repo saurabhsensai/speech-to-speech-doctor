@@ -1,5 +1,8 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect 
 from typing import List
+import json
+from app.services.ai_service import translate_medical_text
+from app.db.database import db
 
 ws_router = APIRouter()
 
@@ -28,11 +31,24 @@ async def chat_endpoint(websocket: WebSocket, conversation_id: str, role: str):
     
     try:
         while True:
-            data = await websocket.receive_text()
+            original_text =  await websocket.receive_text()
             
-            #to do 
+            translated_text = await translate_medical_text(original_text, role)
             
-            await manager.broadcast(f"{role.capitalize()}: {data}")
+            db.table("messages").insert({
+                "conversation_id": conversation_id,
+                "sender_role": role,
+                "original_text": original_text,
+                "translated_text": translated_text
+            }).execute() 
+            
+            payload = {
+                "sender_role": role,
+                "original_text": original_text,
+                "translated_text": translated_text
+            } 
+            
+            await manager.broadcast(json.dumps(payload))
     except:
         manager.disconnect(websocket)
         await manager.broadcast(f"System: {role.capitalize()} has left the chat.")        
